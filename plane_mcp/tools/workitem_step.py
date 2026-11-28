@@ -24,6 +24,10 @@ ENTRY_KEYS = ("id", "title", "detail", "actor", "status", "note", "not_before")
 _UNAVAILABLE = "this Plane has no step routes (stock Community Edition)"
 _NOT_FOUND = f"Error: Plane answered 404: no such work item or step in this project, or {_UNAVAILABLE}."
 _NO_STEPS = f"Error: steps aren't available: {_UNAVAILABLE}."
+_NO_BUTTONS = (
+    "Error: this Plane has no step buttons, so the step was not finished; a note sent with the press may "
+    "have been saved. Finish it with status instead."
+)
 
 ACTIONS = (
     Action("list", ("project_id", "workitem_id"), read=True, note="the path, and its current step"),
@@ -59,8 +63,9 @@ FOOTER = (
     f"status: {', '.join(STATUSES)}. The current step is the first pending or failed one. actor is a "
     "workspace member's user id; not_before is an ISO datetime; null clears either on update. A steps "
     f"entry takes {', '.join(ENTRY_KEYS)}. A step read has actions, its buttons ({{label, outcome, note}}; "
-    "note: needs one). Finishing a step done or failed runs its on done:/on failed: effects (state, assign, "
-    "comment); configured people's steps get default buttons and effects."
+    "note: needs one). A write that moves a step to done or failed (finish, update, set_path) may run the on "
+    "done:/on failed: effects (state, assign, comment) in its detail, never on a closed or held item; "
+    "configured people's steps get default buttons and effects."
 )
 
 LEGACY: dict[str, str] = {}
@@ -153,7 +158,10 @@ def register(mcp: FastMCP) -> None:
             if action == "finish" and button:
                 if status:
                     return "Error: pass button or status, not both; a button sets its own outcome."
-                return raw._patch(f"{path}/{step_id}", {"action": button, **({"note": note} if note else {})})
+                pressed = raw._patch(f"{path}/{step_id}", {"action": button, **({"note": note} if note else {})})
+                if not isinstance(pressed, dict) or "actions" not in pressed:
+                    return _NO_BUTTONS
+                return pressed
 
             if action == "finish":
                 return raw._patch(f"{path}/{step_id}", {**body, "status": status or "done"})

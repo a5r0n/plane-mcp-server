@@ -69,7 +69,11 @@ def test_finish_marks_the_step_done_by_default(registered, spy):
 
 
 def test_finish_with_a_button_presses_it(registered, spy):
-    _call(registered, action="finish", step_id="s-1", button="Request changes", note="split the PR")
+    spy.returns["work_items._patch"] = {**PLAN, "status": "failed", "actions": []}
+
+    result = _call(registered, action="finish", step_id="s-1", button="Request changes", note="split the PR")
+
+    assert result["status"] == "failed"
 
     call = spy.recorder.only()
     assert (call.method, call.kwargs["endpoint"]) == ("work_items._patch", f"{STEPS}/s-1")
@@ -77,9 +81,20 @@ def test_finish_with_a_button_presses_it(registered, spy):
 
 
 def test_a_button_press_without_a_note_sends_none(registered, spy):
+    spy.returns["work_items._patch"] = {**PLAN, "status": "done", "actions": []}
     _call(registered, action="finish", step_id="s-1", button="Approve")
 
     assert spy.recorder.only().kwargs["data"] == {"action": "Approve"}
+
+
+def test_a_button_on_a_plane_without_buttons_is_an_error(registered, spy):
+    # a Plane without buttons drops the unknown key and answers the unfinished step
+    spy.returns["work_items._patch"] = dict(PLAN)
+
+    result = _call(registered, action="finish", step_id="s-1", button="Approve", note="ok")
+
+    assert result.startswith("Error: this Plane has no step buttons, so the step was not finished")
+    assert "note" in result
 
 
 def test_a_button_with_a_status_is_refused(registered, spy):
