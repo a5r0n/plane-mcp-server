@@ -68,6 +68,34 @@ def test_finish_marks_the_step_done_by_default(registered, spy):
     assert call.kwargs["data"] == {"status": "done", "note": "merged"}
 
 
+def test_finish_with_a_button_presses_it(registered, spy):
+    _call(registered, action="finish", step_id="s-1", button="Request changes", note="split the PR")
+
+    call = spy.recorder.only()
+    assert (call.method, call.kwargs["endpoint"]) == ("work_items._patch", f"{STEPS}/s-1")
+    assert call.kwargs["data"] == {"action": "Request changes", "note": "split the PR"}
+
+
+def test_a_button_press_without_a_note_sends_none(registered, spy):
+    _call(registered, action="finish", step_id="s-1", button="Approve")
+
+    assert spy.recorder.only().kwargs["data"] == {"action": "Approve"}
+
+
+def test_a_button_with_a_status_is_refused(registered, spy):
+    result = _call(registered, action="finish", step_id="s-1", button="Approve", status="done")
+
+    assert result.startswith("Error: pass button or status, not both")
+    assert spy.recorder.calls == []
+
+
+def test_the_description_tells_of_buttons_and_effects(registered):
+    text = registered["workitem_step"].description
+
+    assert "never change" not in text
+    assert "actions" in text and "on done:" in text and "button" in text
+
+
 def test_finish_refuses_pending(registered, spy):
     result = _call(registered, action="finish", step_id="s-1", status="pending")
 

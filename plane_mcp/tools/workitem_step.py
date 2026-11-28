@@ -48,8 +48,8 @@ ACTIONS = (
     Action(
         "finish",
         ("project_id", "workitem_id", "step_id"),
-        ("status", "note"),
-        note="status done by default, or failed or skipped",
+        ("status", "note", "button"),
+        note="status done by default, or failed or skipped; button presses one of the step's actions by label",
     ),
     Action("reorder", ("project_id", "workitem_id", "step_ids"), note="every step of the item, in the new order"),
     Action("delete", ("project_id", "workitem_id", "step_id"), destructive=True),
@@ -58,7 +58,9 @@ ACTIONS = (
 FOOTER = (
     f"status: {', '.join(STATUSES)}. The current step is the first pending or failed one. actor is a "
     "workspace member's user id; not_before is an ISO datetime; null clears either on update. A steps "
-    f"entry takes {', '.join(ENTRY_KEYS)}. Steps never change the item's state or assignees."
+    f"entry takes {', '.join(ENTRY_KEYS)}. A step read has actions, its buttons ({{label, outcome, note}}; "
+    "note: needs one). Finishing a step done or failed runs its on done:/on failed: effects (state, assign, "
+    "comment); configured people's steps get default buttons and effects."
 )
 
 LEGACY: dict[str, str] = {}
@@ -98,6 +100,7 @@ def register(mcp: FastMCP) -> None:
         note: str = "",
         not_before: str | None = "",
         position: int | None = None,
+        button: str = "",
         steps: list[dict[str, Any]] | None = None,
         step_ids: list[str] | None = None,
     ) -> Any:
@@ -146,6 +149,11 @@ def register(mcp: FastMCP) -> None:
                 if not body:
                     return "Error: action 'update' needs at least one field to change."
                 return raw._patch(f"{path}/{step_id}", body)
+
+            if action == "finish" and button:
+                if status:
+                    return "Error: pass button or status, not both; a button sets its own outcome."
+                return raw._patch(f"{path}/{step_id}", {"action": button, **({"note": note} if note else {})})
 
             if action == "finish":
                 return raw._patch(f"{path}/{step_id}", {**body, "status": status or "done"})
