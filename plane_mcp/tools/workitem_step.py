@@ -24,6 +24,10 @@ ENTRY_KEYS = ("id", "title", "detail", "actor", "status", "note", "not_before")
 _UNAVAILABLE = "this Plane has no step routes (stock Community Edition)"
 _NOT_FOUND = f"Error: Plane answered 404: no such work item or step in this project, or {_UNAVAILABLE}."
 _NO_STEPS = f"Error: steps aren't available: {_UNAVAILABLE}."
+_NO_BUTTONS = (
+    "Error: this Plane has no step buttons, so the step was not finished; a note sent with the press may "
+    "have been saved. Finish it with status instead."
+)
 
 ACTIONS = (
     Action("list", ("project_id", "workitem_id"), read=True, note="the path, and its current step"),
@@ -48,8 +52,8 @@ ACTIONS = (
     Action(
         "finish",
         ("project_id", "workitem_id", "step_id"),
-        ("status", "note"),
-        note="status done by default, or failed or skipped",
+        ("status", "note", "button"),
+        note="status done by default, or failed or skipped; button presses one of the step's actions by label",
     ),
     Action("reorder", ("project_id", "workitem_id", "step_ids"), note="every step of the item, in the new order"),
     Action("delete", ("project_id", "workitem_id", "step_id"), destructive=True),
@@ -58,7 +62,10 @@ ACTIONS = (
 FOOTER = (
     f"status: {', '.join(STATUSES)}. The current step is the first pending or failed one. actor is a "
     "workspace member's user id; not_before is an ISO datetime; null clears either on update. A steps "
-    f"entry takes {', '.join(ENTRY_KEYS)}. Steps never change the item's state or assignees."
+    f"entry takes {', '.join(ENTRY_KEYS)}. A step read has actions, its buttons ({{label, outcome, note}}; "
+    "note: needs one). A write that moves a step to done or failed (finish, update, set_path) may run the on "
+    "done:/on failed: effects (state, assign, comment) in its detail, never on a closed or held item; "
+    "configured people's steps get default buttons and effects."
 )
 
 LEGACY: dict[str, str] = {}
@@ -98,6 +105,7 @@ def register(mcp: FastMCP) -> None:
         note: str = "",
         not_before: str | None = "",
         position: int | None = None,
+        button: str = "",
         steps: list[dict[str, Any]] | None = None,
         step_ids: list[str] | None = None,
     ) -> Any:
@@ -146,6 +154,14 @@ def register(mcp: FastMCP) -> None:
                 if not body:
                     return "Error: action 'update' needs at least one field to change."
                 return raw._patch(f"{path}/{step_id}", body)
+
+            if action == "finish" and button:
+                if status:
+                    return "Error: pass button or status, not both; a button sets its own outcome."
+                pressed = raw._patch(f"{path}/{step_id}", {"action": button, **({"note": note} if note else {})})
+                if not isinstance(pressed, dict) or "actions" not in pressed:
+                    return _NO_BUTTONS
+                return pressed
 
             if action == "finish":
                 return raw._patch(f"{path}/{step_id}", {**body, "status": status or "done"})
