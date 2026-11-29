@@ -71,6 +71,18 @@ def test_update_patches_only_the_fields_given(registered, spy):
     assert call.kwargs["data"] == {"description": "the usual path"}
 
 
+def test_update_with_null_description_clears_it(registered, spy):
+    _call(registered, action="update", template_id="t-1", name="Standard", description=None)
+
+    assert spy.recorder.only().kwargs["data"] == {"name": "Standard", "description": ""}
+
+
+def test_update_with_empty_description_leaves_it_alone(registered, spy):
+    _call(registered, action="update", template_id="t-1", name="Standard", description="")
+
+    assert spy.recorder.only().kwargs["data"] == {"name": "Standard"}
+
+
 def test_update_with_nothing_to_change_is_refused(registered, spy):
     assert _call(registered, action="update", template_id="t-1").startswith("Error:")
     assert spy.recorder.calls == []

@@ -28,7 +28,12 @@ ACTIONS = (
     Action("list", ("project_id",), read=True),
     Action("retrieve", ("project_id", "template_id"), read=True),
     Action("create", ("project_id", "name", "steps"), ("description",)),
-    Action("update", ("project_id", "template_id"), ("name", "description", "steps"), note="steps replaces the list"),
+    Action(
+        "update",
+        ("project_id", "template_id"),
+        ("name", "description", "steps"),
+        note="steps replaces the list; description=null clears it",
+    ),
     Action("delete", ("project_id", "template_id"), destructive=True),
     Action(
         "apply",
@@ -76,7 +81,7 @@ def register(mcp: FastMCP) -> None:
         template_id: str = "",
         workitem_id: str = "",
         name: str = "",
-        description: str = "",
+        description: str | None = "",
         steps: list[dict[str, Any]] | None = None,
         position: int | None = None,
     ) -> Any:
@@ -88,7 +93,9 @@ def register(mcp: FastMCP) -> None:
         body: dict[str, Any] = {}
         if name:
             body["name"] = name
-        if description:
+        if description is None:  # null clears it; "" leaves it alone
+            body["description"] = ""
+        elif description:
             body["description"] = description
         if steps is not None:
             entries = _steps(steps)
