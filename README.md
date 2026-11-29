@@ -7,7 +7,7 @@ work items, cycles, modules, releases, customers and more.
 Built on [FastMCP](https://github.com/jlowin/fastmcp) and the official
 [`plane-sdk`](https://pypi.org/project/plane-sdk/).
 
-- **33 tools**, one per Plane resource, covering 228 operations, plus an opt-in `skill` tool
+- **34 tools**, one per Plane resource, covering 234 operations, plus an opt-in `skill` tool
 - **Local or remote** — stdio, streamable HTTP, SSE
 - **OAuth or API key** authentication
 
@@ -122,7 +122,7 @@ HTTP transport instead.
 
 ## Tools
 
-The server advertises 33 tools, one per resource, and a 34th, `skill`, when `PLANE_MCP_SKILLS_DIR` is set. Each takes an `action`
+The server advertises 34 tools, one per resource, and a 35th, `skill`, when `PLANE_MCP_SKILLS_DIR` is set. Each takes an `action`
 parameter that selects the operation:
 
 ```python
@@ -183,6 +183,22 @@ row's `created_at`, even when a page held nothing new, and skip rows whose `id` 
 A row can land a few seconds after its `created_at`. When polling, start each poll's
 first call a margin (say a minute) before the last `created_at` you saw; page on
 from there as above.
+
+### Step templates
+
+On a Plane build with step templates (stock Community Edition has none),
+`step_template` keeps a project's standard paths and applies one to a work item:
+
+```python
+step_template(action="create", project_id=..., name="Standard",
+              steps=[{"title": "Plan", "actor": "pilot"}, {"title": "Approve plan", "actor": "owner"}])
+step_template(action="apply", project_id=..., template_id=..., workitem_id=...)
+```
+
+A step's `actor` is a member id, `null`, or a role (`owner`, `pilot`, `wingman`)
+resolved to a member when applied. Applying copies the steps into the item's path as
+ordinary pending steps and returns the path; nothing links back, so editing either
+side later leaves the other alone.
 
 ### Skills
 

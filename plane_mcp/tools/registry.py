@@ -40,6 +40,7 @@ from plane_mcp.tools import (
     release_tag,
     skill,
     state,
+    step_template,
     template,
     work_log,
     workitem,
@@ -89,6 +90,7 @@ RESOURCES: tuple[ModuleType, ...] = (
     workitem_step,
     custom_field,
     skill,
+    step_template,
 )
 
 

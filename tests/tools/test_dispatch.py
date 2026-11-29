@@ -35,6 +35,7 @@ SAMPLES: dict[str, object] = {
     "workitem_identifier": "ENG-42",
     "kind": "workitem",
     "template_data": '{"name": "Spec"}',
+    "steps": {"step_template": [{"title": "Plan"}]},
 }
 
 # Actions that require *one of* several optional parameters -- a condition the
@@ -70,6 +71,7 @@ CONDITIONAL: dict[tuple[str, str], dict[str, object]] = {
     ("workitem_step", "update"): {"title": "Renamed"},
     ("workitem_step", "set_path"): {"steps": [{"title": "Plan"}]},
     ("custom_field", "update"): {"name": "Renamed"},
+    ("step_template", "update"): {"name": "Renamed"},
 }
 
 # SDK answers an action needs to see before it will report success.
