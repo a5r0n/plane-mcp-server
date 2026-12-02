@@ -223,7 +223,15 @@ RAW_POST = "work_items.relations._post"
 RELATIONS = "acme/projects/proj-1/work-items/wi-1/relations"
 STEP = {"id": "st-1", "title": "Build"}
 RELATED_STEP = {"id": "st-9", "title": "Merge"}
-BLOCK = {"id": "wi-2", "step": STEP, "related_step": RELATED_STEP, "open": True}
+BLOCK = {
+    "id": "wi-2",
+    "project_id": "proj-1",
+    "sequence_id": 2,
+    "relation_type": "blocked_by",
+    "step": STEP,
+    "related_step": RELATED_STEP,
+    "open": True,
+}
 BLOCK_LIST = {
     **FORK_LIST,
     "blocked_by": [

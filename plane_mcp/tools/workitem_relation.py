@@ -105,8 +105,8 @@ ACTIONS = (
 
 FOOTER = (
     f"relation_type is a built-in type: {', '.join(RELATION_TYPES)}. A pair "
-    "holds one relation, plus any number of step blocks: blocked_by/blocking to one target with step_id "
-    "(the waiter's, either way) and/or related_step_id (the target's); delete takes the same ends. "
+    "holds one relation, plus any number of step blocks: blocked_by/blocking with one item, step_id "
+    "(the waiter's, either way) and/or related_step_id (the blocker's); delete takes the same ends. "
     "Block rows carry open. A implemented_by B: B builds A. "
     "Custom relations (paid editions): relation_definition_id from list_definitions, matching the "
     "user's wording, and relation_definition_label its outward or inward label (sets direction)."
@@ -167,7 +167,7 @@ def _create_block(client: Any, relations: str, relation_type: str, targets: list
     # Raw: the SDK's request model drops the step ends.
     created = client.work_items.relations._post(relations, {"relation_type": relation_type, "issues": targets, **ends})
     if not _has_open(created):
-        return _NO_STEP_BLOCKS.format(what="Plane may have made a whole-item relation instead; delete it")
+        return _NO_STEP_BLOCKS.format(what="Plane may have made a whole-item relation instead")
     return created
 
 
