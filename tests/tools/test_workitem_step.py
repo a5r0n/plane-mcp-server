@@ -195,3 +195,22 @@ def test_other_errors_are_not_reworded(registered, spy):
 
     with pytest.raises(HttpError):
         _call(registered, action="add", title="X")
+
+
+def test_list_keeps_each_steps_blocks(registered, spy):
+    waits = {"item": {"id": "wi-2", "identifier": "ACME-2", "name": "Ship"}, "step": {"id": "s-9", "title": "Merge"}}
+    step = {**PLAN, "blocked_by": [{**waits, "open": True}], "blocks": [{**waits, "step": None, "open": False}]}
+    spy.returns["work_items._get"] = {"id": "wi-1", "steps": [step], "current_step": step}
+
+    assert _call(registered, action="list")["steps"] == [step]
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(400, "a loop: Plan > Merge > Plan"), (409, "step Plan ends an open block; remove the block first")],
+)
+def test_a_refused_write_carries_planes_reason(registered, spy, status, error):
+    spy.returns["work_items._delete"] = HttpError(f"HTTP {status}", status, {"error": error})
+
+    with pytest.raises(HttpError, match=error):
+        _call(registered, action="delete", step_id="s-1")

@@ -35,7 +35,7 @@ ACTIONS = (
         "set_path",
         ("project_id", "workitem_id", "steps"),
         note="replaces the whole path: an entry with id updates that step, one without adds one, "
-        "and steps left out are deleted",
+        "and steps left out are deleted (not one ending an open block)",
         destructive=True,
     ),
     Action(
@@ -63,8 +63,9 @@ FOOTER = (
     f"status: {', '.join(STATUSES)}. The current step is the first pending or failed one. actor is a "
     "workspace member's user id; not_before is an ISO datetime; null clears either on update. A steps "
     f"entry takes {', '.join(ENTRY_KEYS)}. A step read has actions, its buttons ({{label, outcome, note}}; "
-    "note: needs one). A write that moves a step to done or failed (finish, update, set_path) may run the on "
-    "done:/on failed: effects (state, assign, comment) in its detail, never on a closed or held item; "
+    "note: needs one) and blocked_by/blocks ([{item, step, open}]). A write that moves a step to done or "
+    "failed (finish, update, set_path) may run the on done:/on failed: effects (state, assign, comment) "
+    "in its detail, never on a closed or held item; "
     "configured people's steps get default buttons and effects."
 )
 

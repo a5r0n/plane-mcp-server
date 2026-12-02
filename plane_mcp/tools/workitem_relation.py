@@ -70,6 +70,12 @@ _NO_IMPLEMENTS = (
     "implemented_by/implements relation. Use relates_to, or another built-in type."
 )
 
+_NO_STEP_BLOCKS = (
+    "Error: this Plane has no step blocks (step_id/related_step_id), so {what}. Check with the list action."
+)
+_NO_BLOCK = "Error: no block between these work items with those steps. Check with the list action."
+BLOCK_TYPES = ("blocked_by", "blocking")
+
 _NOT_RELATED = (
     "Plane accepts these without relating them when the pair already has a relation, of any "
     "type, or the id does not exist. Check with the list action."
@@ -80,15 +86,15 @@ ACTIONS = (
     Action(
         "create",
         ("project_id", "workitem_id", "workitem_ids"),
-        ("relation_type", "relation_definition_id", "relation_definition_label"),
+        ("relation_type", "relation_definition_id", "relation_definition_label", "step_id", "related_step_id"),
         note="relation_type, or definition id + label for a custom relation",
     ),
     Action(
         "delete",
         ("project_id", "workitem_id", "related_workitem_id"),
-        ("is_dependency",),
-        note="removes the relation between the two items, from both; is_dependency=true for a "
-        "built-in relation, false for a custom one (default false)",
+        ("is_dependency", "step_id", "related_step_id"),
+        note="removes the relation from both items; is_dependency=true for a built-in one, false (default) "
+        "for a custom one",
         destructive=True,
     ),
     Action("list_definitions", optional=("is_default", "is_active"), read=True),
@@ -99,10 +105,11 @@ ACTIONS = (
 
 FOOTER = (
     f"relation_type is a built-in type: {', '.join(RELATION_TYPES)}. A pair "
-    "holds one relation. A implemented_by B: B builds A. "
-    "For a custom relation (paid editions), match the user's wording to a "
-    "list_definitions entry: its id goes in relation_definition_id and the "
-    "matched outward or inward label in relation_definition_label, which sets direction."
+    "holds one relation, plus any number of step blocks: blocked_by/blocking to one target with step_id "
+    "(the waiter's, either way) and/or related_step_id (the target's); delete takes the same ends. "
+    "Block rows carry open. A implemented_by B: B builds A. "
+    "Custom relations (paid editions): relation_definition_id from list_definitions, matching the "
+    "user's wording, and relation_definition_label its outward or inward label (sets direction)."
 )
 
 LEGACY = {
@@ -147,6 +154,40 @@ def _created(created: Any, targets: list[str]) -> Any:
     return {"created": created, "not_related": skipped, "note": _NOT_RELATED}
 
 
+def _has_open(rows: Any) -> bool:
+    """Whether relation rows carry `open`, which only a Plane with step blocks sends."""
+    return isinstance(rows, list) and bool(rows) and all(isinstance(row, dict) and "open" in row for row in rows)
+
+
+def _create_block(client: Any, relations: str, relation_type: str, targets: list[str], ends: dict[str, str]) -> Any:
+    if relation_type not in BLOCK_TYPES:
+        return "Error: step_id and related_step_id need relation_type blocked_by or blocking."
+    if len(targets) != 1:
+        return "Error: step_id and related_step_id need exactly one work item in workitem_ids."
+    # Raw: the SDK's request model drops the step ends.
+    created = client.work_items.relations._post(relations, {"relation_type": relation_type, "issues": targets, **ends})
+    if not _has_open(created):
+        return _NO_STEP_BLOCKS.format(what="Plane may have made a whole-item relation instead; delete it")
+    return created
+
+
+def _delete_block(client: Any, relations: str, related_workitem_id: str, ends: dict[str, str]) -> Any:
+    # A Plane without step blocks ignores the ends and would remove whatever relation the pair has.
+    listed = client.work_items.relations._get(relations)
+    rows = [row for key in BLOCK_TYPES for row in listed.get(key) or [] if row.get("issue_id") == related_workitem_id]
+    if not rows:
+        return _NO_BLOCK
+    if not _has_open(rows):
+        return _NO_STEP_BLOCKS.format(what="nothing was removed")
+    try:
+        client.work_items.relations._post(f"{relations}/remove", {"related_issue": related_workitem_id, **ends})
+    except HttpError as exc:
+        if exc.status_code == 404:
+            return _NO_BLOCK
+        raise
+    return None
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name=NAME,
@@ -181,6 +222,8 @@ def register(mcp: FastMCP) -> None:
         is_default: bool | None = None,
         is_active: bool | None = None,
         is_dependency: bool = False,
+        step_id: str = "",
+        related_step_id: str = "",
     ) -> Any:
         client, workspace_slug = get_plane_client_context()
 
@@ -232,11 +275,12 @@ def register(mcp: FastMCP) -> None:
         if error := needs(action, project_id=project_id, workitem_id=workitem_id):
             return error
 
+        relations = f"{workspace_slug}/projects/{project_id}/work-items/{workitem_id}/relations"
+        ends = {key: value for key, value in (("step", step_id), ("related_step", related_step_id)) if value}
+
         if action == "list":
             # Raw: relations.list validates entries as strings, and Plane sends objects.
-            relations = client.work_items.relations._get(
-                f"{workspace_slug}/projects/{project_id}/work-items/{workitem_id}/relations"
-            )
+            listed = client.work_items.relations._get(relations)
             try:
                 custom = client.work_items.custom_relations.list(
                     workspace_slug=workspace_slug, project_id=project_id, work_item_id=workitem_id
@@ -246,7 +290,7 @@ def register(mcp: FastMCP) -> None:
                     raise
                 custom = {}  # the work item exists, so this edition has no custom relations
             return {
-                "dependencies": relations,
+                "dependencies": listed,
                 "custom": {label: [item.model_dump() for item in items] for label, items in custom.items()},
             }
 
@@ -254,6 +298,8 @@ def register(mcp: FastMCP) -> None:
             targets = coerce_list(workitem_ids)
             if not targets:
                 return missing(action, "workitem_ids")
+            if ends:
+                return _create_block(client, relations, relation_type, targets, ends)
             if relation_type:
                 if error := one_of("relation_type", relation_type, RELATION_TYPES, _OTHER_RELATIONS):
                     return error
@@ -295,6 +341,8 @@ def register(mcp: FastMCP) -> None:
 
         if not related_workitem_id:
             return missing(action, "related_workitem_id")
+        if ends:
+            return _delete_block(client, relations, related_workitem_id, ends)
         try:
             if is_dependency:
                 client.work_items.relations.delete(

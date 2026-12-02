@@ -217,3 +217,143 @@ def test_a_server_error_is_not_read_as_a_missing_feature(registered, spy):
 
     with pytest.raises(HttpError):
         _call(registered, action="list_definitions")
+
+
+RAW_POST = "work_items.relations._post"
+RELATIONS = "acme/projects/proj-1/work-items/wi-1/relations"
+STEP = {"id": "st-1", "title": "Build"}
+RELATED_STEP = {"id": "st-9", "title": "Merge"}
+BLOCK = {"id": "wi-2", "step": STEP, "related_step": RELATED_STEP, "open": True}
+BLOCK_LIST = {
+    **FORK_LIST,
+    "blocked_by": [
+        {"project_id": "proj-1", "issue_id": "wi-2", "step": None, "related_step": None, "open": True},
+        {"project_id": "proj-1", "issue_id": "wi-2", "step": STEP, "related_step": RELATED_STEP, "open": True},
+        {"project_id": "proj-1", "issue_id": "wi-2", "step": STEP, "related_step": None, "open": False},
+    ],
+}
+
+
+def test_create_with_step_ends_posts_them_and_returns_the_block(registered, spy):
+    spy.returns[RAW_POST] = [BLOCK]
+
+    result = _call(
+        registered,
+        action="create",
+        workitem_ids=["wi-2"],
+        relation_type="blocked_by",
+        step_id="st-1",
+        related_step_id="st-9",
+        **ITEM,
+    )
+
+    assert result == [BLOCK]
+    call = spy.recorder.only()
+    assert (call.method, call.kwargs["endpoint"]) == (RAW_POST, RELATIONS)
+    assert call.kwargs["data"] == {
+        "relation_type": "blocked_by",
+        "issues": ["wi-2"],
+        "step": "st-1",
+        "related_step": "st-9",
+    }
+
+
+def test_create_sends_only_the_step_end_given(registered, spy):
+    spy.returns[RAW_POST] = [{**BLOCK, "step": None}]
+
+    _call(registered, action="create", workitem_ids=["wi-2"], relation_type="blocking", related_step_id="st-9", **ITEM)
+
+    assert spy.recorder.only().kwargs["data"] == {
+        "relation_type": "blocking",
+        "issues": ["wi-2"],
+        "related_step": "st-9",
+    }
+
+
+def test_create_without_step_ends_keeps_the_sdk_route(registered, spy):
+    spy.returns[CREATE] = [{"id": "wi-2", "relation_type": "blocked_by"}]
+
+    _call(registered, action="create", workitem_ids=["wi-2"], relation_type="blocked_by", **ITEM)
+
+    assert spy.recorder.only().method == CREATE
+
+
+@pytest.mark.parametrize(
+    ("arguments", "error"),
+    [
+        ({"workitem_ids": ["wi-2"], "relation_type": "relates_to"}, "need relation_type blocked_by or blocking"),
+        ({"workitem_ids": ["wi-2", "wi-3"], "relation_type": "blocked_by"}, "need exactly one work item"),
+    ],
+)
+def test_create_refuses_step_ends_plane_would_refuse_without_calling_it(registered, spy, arguments, error):
+    result = _call(registered, action="create", step_id="st-1", **arguments, **ITEM)
+
+    assert result.startswith("Error: step_id and related_step_id " + error)
+    assert spy.recorder.calls == []
+
+
+def test_create_on_a_plane_without_step_blocks_says_the_ends_were_ignored(registered, spy):
+    spy.returns[RAW_POST] = [{"id": "wi-2", "relation_type": "blocked_by"}]  # no open: the ends were dropped
+
+    result = _call(
+        registered, action="create", workitem_ids=["wi-2"], relation_type="blocked_by", step_id="st-1", **ITEM
+    )
+
+    assert result.startswith("Error: this Plane has no step blocks")
+    assert "whole-item relation" in result
+
+
+def test_create_lets_plane_explain_a_loop(registered, spy):
+    spy.returns[RAW_POST] = HttpError("HTTP 400: Bad Request", 400, {"error": "a loop: A > B > A"})
+
+    with pytest.raises(HttpError, match="a loop: A > B > A"):
+        _call(registered, action="create", workitem_ids=["wi-2"], relation_type="blocked_by", step_id="st-1", **ITEM)
+
+
+def test_list_keeps_the_step_ends_and_open(registered, spy):
+    spy.returns[RAW_GET] = BLOCK_LIST
+    spy.returns[CUSTOM_LIST] = NOT_FOUND
+
+    assert _call(registered, action="list", **ITEM)["dependencies"] == BLOCK_LIST
+
+
+def test_delete_with_step_ends_removes_that_block(registered, spy):
+    spy.returns[RAW_GET] = BLOCK_LIST
+
+    result = _call(
+        registered, action="delete", related_workitem_id="wi-2", step_id="st-1", related_step_id="st-9", **ITEM
+    )
+
+    assert result is None
+    read, remove = spy.recorder.calls
+    assert (read.method, read.kwargs["endpoint"]) == (RAW_GET, RELATIONS)
+    assert (remove.method, remove.kwargs["endpoint"]) == (RAW_POST, f"{RELATIONS}/remove")
+    assert remove.kwargs["data"] == {"related_issue": "wi-2", "step": "st-1", "related_step": "st-9"}
+
+
+def test_delete_with_step_ends_explains_a_404(registered, spy):
+    spy.returns[RAW_GET] = BLOCK_LIST
+    spy.returns[RAW_POST] = NOT_FOUND
+
+    result = _call(registered, action="delete", related_workitem_id="wi-2", related_step_id="st-1", **ITEM)
+
+    assert result.startswith("Error: no block between these work items with those steps")
+
+
+def test_delete_with_step_ends_and_no_block_with_that_item_removes_nothing(registered, spy):
+    spy.returns[RAW_GET] = {**FORK_LIST, "blocked_by": [], "relates_to": [{"project_id": "proj-1", "issue_id": "wi-2"}]}
+
+    result = _call(registered, action="delete", related_workitem_id="wi-2", step_id="st-1", **ITEM)
+
+    assert result.startswith("Error: no block between")
+    assert spy.recorder.only().method == RAW_GET
+
+
+def test_delete_with_step_ends_on_a_plane_without_step_blocks_removes_nothing(registered, spy):
+    spy.returns[RAW_GET] = CE_LIST  # a whole-item blocked_by, with no open: the ends would be ignored
+
+    result = _call(registered, action="delete", related_workitem_id="wi-2", step_id="st-1", **ITEM)
+
+    assert result.startswith("Error: this Plane has no step blocks")
+    assert "nothing was removed" in result
+    assert spy.recorder.only().method == RAW_GET
