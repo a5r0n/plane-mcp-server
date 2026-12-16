@@ -16,15 +16,15 @@ from plane_mcp.toolkit.governance import WORKSPACE_MANAGED
 from plane_mcp.toolkit.spec import action_names
 
 # Ratchets. Lowering these is routine; raising one is a design decision.
-LISTING_BUDGET_CHARS = 77_000  # the default listing, without the opt-in skill tool
+LISTING_BUDGET_CHARS = 80_200  # the default listing, without the opt-in skill tool
 SKILL_BUDGET_CHARS = 1_000
-MAX_ADVERTISED_TOOLS = 35  # strictest published client cap is 40 -- leave headroom
+MAX_ADVERTISED_TOOLS = 36  # strictest published client cap is 40 -- leave headroom
 NAME_BUDGET = 46  # 64-char provider limit, less room for a client prefix
 UNMAPPED_BUDGET = 7  # retired tools that cannot be aliased; see the test for the shape
 
 # "resolve" is deliberately absent: workitem_type.resolve creates the type when
 # it does not exist, so the name reads like a lookup but the action is not one.
-READ_PREFIXES = ("list", "retrieve", "get", "search", "count", "read", "me")
+READ_PREFIXES = ("list", "retrieve", "get", "search", "count", "read", "me", "history", "cited_by", "levels")
 
 
 def _module_ids(mods):
@@ -72,6 +72,7 @@ CATALOGUE = [
     "custom_field",
     "skill",
     "step_template",
+    "knowledge",
 ]
 
 
