@@ -40,6 +40,7 @@ def _env(monkeypatch):
     """A clean parse per test: the result is cached for the process."""
     monkeypatch.setenv("PLANE_BASE_URL", PLANE)
     monkeypatch.delenv("PLANE_INTERNAL_BASE_URL", raising=False)
+    monkeypatch.delenv("PLANE_WEB_URL", raising=False)
     monkeypatch.setenv("PLANE_API_KEY", "the-key")
     monkeypatch.setenv("PLANE_WORKSPACE_SLUG", "acme")
     monkeypatch.delenv("PLANE_EXTRA_HEADERS", raising=False)

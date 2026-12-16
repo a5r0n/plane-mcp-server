@@ -125,7 +125,7 @@ def _public_download_url(client, workspace_slug: str, project_id: str, workitem_
         except requests.RequestException as exc:
             reason = str(exc)
         # e.g. a restricted ALLOWED_HOSTS; the API's own signing is still right for callers beside the server
-        logger.warning("download_url: signing for %s failed (%s); using the API host", web.netloc, reason)
+        logger.warning("attachment link: signing for %s failed (%s); using the API host", web.netloc, reason)
     return _download_url(client, workspace_slug, project_id, workitem_id, attachment_id)
 
 
@@ -146,7 +146,8 @@ def _read(client, workspace_slug: str, project_id: str, workitem_id: str, attach
             "For PDFs and Office documents use the download_url action."
         )
 
-    url = _download_url(client, workspace_slug, project_id, workitem_id, attachment_id)
+    # An internal API origin need not serve storage, so fetch the link callers get.
+    url = _public_download_url(client, workspace_slug, project_id, workitem_id, attachment_id)
     try:
         with PlaneSession() as session:
             response = session.get(url, timeout=HTTP_TIMEOUT)
