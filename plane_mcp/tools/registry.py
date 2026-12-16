@@ -28,6 +28,7 @@ from plane_mcp.tools import (
     get_pql_reference,
     initiative,
     intake,
+    knowledge,
     label,
     member,
     milestone,
@@ -91,6 +92,7 @@ RESOURCES: tuple[ModuleType, ...] = (
     custom_field,
     skill,
     step_template,
+    knowledge,
 )
 
 

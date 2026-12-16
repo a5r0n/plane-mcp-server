@@ -7,7 +7,7 @@ work items, cycles, modules, releases, customers and more.
 Built on [FastMCP](https://github.com/jlowin/fastmcp) and the official
 [`plane-sdk`](https://pypi.org/project/plane-sdk/).
 
-- **34 tools**, one per Plane resource, covering 234 operations, plus an opt-in `skill` tool
+- **35 tools**, one per Plane resource, covering 242 operations, plus an opt-in `skill` tool
 - **Local or remote** — stdio, streamable HTTP, SSE
 - **OAuth or API key** authentication
 
@@ -122,7 +122,7 @@ HTTP transport instead.
 
 ## Tools
 
-The server advertises 34 tools, one per resource, and a 35th, `skill`, when `PLANE_MCP_SKILLS_DIR` is set. Each takes an `action`
+The server advertises 35 tools, one per resource, and a 36th, `skill`, when `PLANE_MCP_SKILLS_DIR` is set. Each takes an `action`
 parameter that selects the operation:
 
 ```python
@@ -199,6 +199,28 @@ A step's `actor` is a member id, `null`, or a role (`owner`, `pilot`, `wingman`)
 resolved to a member when applied. Applying copies the steps into the item's path as
 ordinary pending steps and returns the path; nothing links back, so editing either
 side later leaves the other alone.
+
+### Knowledge
+
+On a Plane build with knowledge docs (stock Community Edition has none), `knowledge`
+reads a workspace's rules, decisions and facts by address, and proposes changes to them:
+
+```python
+knowledge(action="read", address="repo:api/profile")       # a doc with its active entries
+knowledge(action="read", address="repo:api/profile#F3")    # one entry
+knowledge(action="search", query="deploy")
+knowledge(action="propose", address="repo:api/profile", reason="Deploys moved to tags",
+          operations=[{"op": "add", "kind": "fact", "section": "Deploy", "body": "Ships by tag.",
+                       "from_source": "repo:api:DEPLOY.md"}])
+```
+
+Plane works out each proposal's level, and the answer says what became of it: `status` is
+`applied`, or `proposed` with `waits_on` set to `review` or `owner`. A refusal comes back
+in Plane's own words. `decide` accepts or rejects a proposal and `confirm` confirms an
+entry; Plane decides which accounts may. `history` lists a doc's, an entry's or a work
+item's revisions, `cited_by` the comments and step notes that name an address, and
+`levels` the policy behind the levels. The read-only endpoint serves the reads and
+refuses `propose`, `decide` and `confirm`.
 
 ### Skills
 

@@ -36,6 +36,8 @@ SAMPLES: dict[str, object] = {
     "kind": "workitem",
     "template_data": '{"name": "Spec"}',
     "steps": {"step_template": [{"title": "Plan"}]},
+    "operations": [{"op": "retire", "key": "F1"}],
+    "decision": "accept",
 }
 
 # Actions that require *one of* several optional parameters -- a condition the
