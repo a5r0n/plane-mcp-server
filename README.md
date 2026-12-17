@@ -237,7 +237,7 @@ knowledge(action="mark", workitem_identifier="ENG-42", mark=row, url="https://gi
 knowledge(action="unmark", workitem_identifier="ENG-42", mark=row)
 ```
 
-A `local-marks` row is a comment that matters only to its item, so it takes no `url`. The
+A `local-marks` mark is for a comment or step note that matters only to its item, so it takes no `url`. The
 mark on a purged comment can't be taken back. The read-only endpoint serves the reads and
 refuses `propose`, `decide`, `confirm`, `mark` and `unmark`.
 

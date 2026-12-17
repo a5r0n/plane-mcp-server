@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 from fastmcp import Client, FastMCP
@@ -39,7 +40,12 @@ def _call(registered, **arguments):
 
 
 def _read_only(**arguments) -> str:
-    server = server_module._configured(FastMCP("read-only"), read_only=True)
+    return _served(read_only=True, **arguments)
+
+
+def _served(*, read_only: bool = False, **arguments) -> str:
+    """A call through the whole server: coercion, the argument checks and schema validation."""
+    server = server_module._configured(FastMCP("served"), read_only=read_only)
 
     async def run():
         async with Client(server) as client:
@@ -188,13 +194,32 @@ def test_a_foldback_mark_names_the_item(registered, spy, action, extra, body):
     assert call.kwargs["data"] == {**body, "item": "KEY-12", **extra}
 
 
+@pytest.mark.parametrize("body", [LOCAL["body"], {"step": "s-1"}], ids=["comment", "step"])
 @pytest.mark.parametrize(("action", "extra"), [("mark", {}), ("unmark", {"local": False})])
-def test_a_local_mark_sends_only_the_comment(registered, spy, action, extra):
-    _call(registered, action=action, workitem_identifier="KEY-12", mark=LOCAL)
+def test_a_local_mark_sends_only_the_comment_or_step(registered, spy, action, extra, body):
+    _call(registered, action=action, workitem_identifier="KEY-12", mark={"route": "local-marks", "body": body})
 
     call = spy.recorder.only()
     assert (call.method, call.kwargs["endpoint"]) == ("work_items._post", f"{ROOT}/local-marks")
-    assert call.kwargs["data"] == {"comment": "c-1", **extra}
+    assert call.kwargs["data"] == {**body, **extra}
+
+
+@pytest.mark.parametrize("encode", [dict, json.dumps], ids=["object", "json-text"])
+@pytest.mark.parametrize("action", ["mark", "unmark"])
+@pytest.mark.parametrize(
+    "mark",
+    [LOCAL, *({"route": "foldback-marks", "body": body} for body in FOLDBACK_BODIES.values())],
+    ids=["comment", *FOLDBACK_BODIES],
+)
+def test_a_rows_mark_gets_through_the_whole_server(spy, mark, action, encode):
+    """The other mark tests call the function itself, past the server's coercion and validation."""
+    _served(action=action, workitem_identifier="KEY-12", mark=encode(mark))
+
+    call = spy.recorder.only()
+    local = mark["route"] == "local-marks"
+    undone = {} if action == "mark" else {"local": False} if local else {"done": False}
+    assert call.kwargs["endpoint"] == f"{ROOT}/{mark['route']}"
+    assert call.kwargs["data"] == {**mark["body"], **({} if local else {"item": "KEY-12"}), **undone}
 
 
 def test_a_mark_sends_the_url_that_dealt_with_it(registered, spy):
