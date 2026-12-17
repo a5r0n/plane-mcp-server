@@ -65,6 +65,7 @@ FOOTER = (
     "history's status: proposed, applied or rejected.\n"
     "context: project_key (KEY) goes with a repo serving several projects.\n"
     "mark: a row's mark {route, body}, as `workitem retrieve` with fields=foldback gives it; keep it to unmark. "
+    "A step's current note as local: {route: local-marks, body: {step: id}}. "
     "url: what dealt with a source, or a feature's docs PR."
 )
 
