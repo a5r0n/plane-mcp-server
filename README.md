@@ -7,7 +7,7 @@ work items, cycles, modules, releases, customers and more.
 Built on [FastMCP](https://github.com/jlowin/fastmcp) and the official
 [`plane-sdk`](https://pypi.org/project/plane-sdk/).
 
-- **35 tools**, one per Plane resource, covering 242 operations, plus an opt-in `skill` tool
+- **35 tools**, one per Plane resource, covering 245 operations, plus an opt-in `skill` tool
 - **Local or remote** — stdio, streamable HTTP, SSE
 - **OAuth or API key** authentication
 
@@ -212,6 +212,7 @@ knowledge(action="search", query="deploy")
 knowledge(action="propose", address="repo:api/profile", reason="Deploys moved to tags",
           operations=[{"op": "add", "kind": "fact", "section": "Deploy", "body": "Ships by tag.",
                        "from_source": "repo:api:DEPLOY.md"}])
+knowledge(action="context", workitem_identifier="ENG-42")  # what applies to an item
 ```
 
 Plane works out each proposal's level, and the answer says what became of it: `status` is
@@ -219,8 +220,26 @@ Plane works out each proposal's level, and the answer says what became of it: `s
 in Plane's own words. `decide` accepts or rejects a proposal and `confirm` confirms an
 entry; Plane decides which accounts may. `history` lists a doc's, an entry's or a work
 item's revisions, `cited_by` the comments and step notes that name an address, and
-`levels` the policy behind the levels. The read-only endpoint serves the reads and
-refuses `propose`, `decide` and `confirm`.
+`levels` the policy behind the levels.
+
+`context` gives what applies to a work item, or to a feature's, repo's or project's
+`address`; `project_key` goes with a repo that serves several projects. Unless
+`PLANE_MCP_DISABLED_TOOLS` names `knowledge`, the server's instructions tell an agent to
+call it before working an item.
+
+`workitem` reads take `spec`, `readiness` and `foldback` in `fields` there too. `foldback`
+lists what an item learned that no doc records yet, and most of its rows carry a `mark`.
+Pass that object on as it is once the row is dealt with, and keep it to take the mark back:
+
+```python
+row = {"route": "foldback-marks", "body": {"source": "feature:ENG/login#F1"}}
+knowledge(action="mark", workitem_identifier="ENG-42", mark=row, url="https://github.com/acme/web/pull/7")
+knowledge(action="unmark", workitem_identifier="ENG-42", mark=row)
+```
+
+A `local-marks` row is a comment that matters only to its item, so it takes no `url`. The
+mark on a purged comment can't be taken back. The read-only endpoint serves the reads and
+refuses `propose`, `decide`, `confirm`, `mark` and `unmark`.
 
 ### Skills
 

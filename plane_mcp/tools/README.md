@@ -1,6 +1,6 @@
 # The tool surface
 
-**35 tools**, one per Plane resource, each taking an `action` parameter that selects the operation. 242 actions in total. A 36th, `skill`, is served only when `PLANE_MCP_SKILLS_DIR` is set.
+**35 tools**, one per Plane resource, each taking an `action` parameter that selects the operation. 245 actions in total. A 36th, `skill`, is served only when `PLANE_MCP_SKILLS_DIR` is set.
 
 ```python
 workitem(action="create", project_id=..., name="Fix login")
@@ -8,7 +8,7 @@ workitem(action="list", project_id=..., pql='state__group = "started"')
 cycle(action="archive", project_id=..., cycle_id=...)
 ```
 
-A compact catalogue — 35 tools, ~80k characters — loads fully in every MCP client and leaves the context budget to the conversation.
+A compact catalogue — 35 tools, ~81k characters — loads fully in every MCP client and leaves the context budget to the conversation.
 
 Five parts, in this order:
 
@@ -101,7 +101,7 @@ Where the workspace owns a resource outright, both directions of wrong-scope wri
 | `get_pql_reference` | *(no action parameter)* |
 | `initiative` | `list` · `retrieve` · `create` · `update` · `delete` · `list_projects` · `add_projects` · `remove_projects` · `list_workitems` · `manage_workitems` |
 | `intake` | `list` · `retrieve` · `create` · `update` · `delete` |
-| `knowledge` | `read` · `search` · `history` · `cited_by` · `levels` · `propose` · `decide` · `confirm` |
+| `knowledge` | `read` · `search` · `history` · `cited_by` · `levels` · `context` · `propose` · `decide` · `confirm` · `mark` · `unmark` |
 | `label` | `list` · `retrieve` · `create` · `update` · `delete` |
 | `member` | `me` · `list_workspace` · `list_project` · `add_project` · `list_roles` · `retrieve_role` |
 | `milestone` | `list` · `retrieve` · `create` · `update` · `delete` · `list_workitems` · `manage_workitems` |
