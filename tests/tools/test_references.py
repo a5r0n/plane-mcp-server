@@ -13,9 +13,13 @@ checked.
 
 from __future__ import annotations
 
+import asyncio
 import re
 
+import pytest
+
 from plane_mcp.toolkit.spec import action_names
+from tests._skills import make_skill_set
 
 BACKTICKED = re.compile(r"`([^`]+)`")
 REFERENCE = re.compile(r"^([a-z][a-z0-9_]*)(?:\s+([a-z][a-z0-9_]*))?$")
@@ -104,23 +108,31 @@ def _resolves(reference: str, registered, actions) -> str | None:
     return None
 
 
-def test_the_server_instructions_name_live_tools(registered, resource_modules):
+@pytest.mark.parametrize("disabled", ["", "knowledge"])
+@pytest.mark.parametrize("skills", [True, False], ids=["skills", "no-skills"])
+def test_the_server_instructions_name_live_tools(resource_modules, monkeypatch, tmp_path, disabled, skills):
     """The instructions are the first thing a client reads, before any listing.
 
     They carry a numbered procedure, so a name that is merely *callable* is not
     enough -- a model told to use a tool it cannot see in its own listing has to
-    guess.
+    guess. Each server's own instructions are followed against its own listing.
     """
-    from plane_mcp.instructions import SERVER_INSTRUCTIONS
-    from plane_mcp.skills import INSTRUCTIONS
+    from plane_mcp.server import get_stdio_mcp
+
+    monkeypatch.setenv("PLANE_MCP_DISABLED_TOOLS", disabled)
+    monkeypatch.delenv("PLANE_MCP_SKILLS_DIR", raising=False)
+    if skills:
+        make_skill_set(tmp_path, "a" * 40, {"squadron-plane": "Shared rules"})
+        monkeypatch.setenv("PLANE_MCP_SKILLS_DIR", str(tmp_path))
+    mcp = get_stdio_mcp()
+    listed = {tool.name for tool in asyncio.new_event_loop().run_until_complete(mcp.list_tools())}
 
     actions = {mod.NAME: set(action_names(mod.ACTIONS)) for mod in resource_modules}
-    broken = [
-        f"`{span}` -> {problem}"
-        for span in BACKTICKED.findall(SERVER_INSTRUCTIONS + INSTRUCTIONS)
-        if REFERENCE.match(span.strip()) and (problem := _resolves(span, registered, actions))
-    ]
+    references = [span for span in BACKTICKED.findall(mcp.instructions) if REFERENCE.match(span.strip())]
+    broken = [f"`{span}` -> {problem}" for span in references if (problem := _resolves(span, listed, actions))]
     assert not broken, "the server instructions point at tools that do not exist:\n  " + "\n  ".join(broken)
+    assert ("knowledge context" in references) == (not disabled)
+    assert ("Knowledge" in mcp.instructions) == (not disabled)
 
 
 def test_the_pql_reference_resolvers_name_live_tools(registered, resource_modules):

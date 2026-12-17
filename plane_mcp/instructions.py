@@ -12,9 +12,17 @@ SERVER_INSTRUCTIONS = """
 Use the `epic` tool. An epic's children are work items with parent set to the epic.
 """
 
+KNOWLEDGE_INSTRUCTIONS = """
+## Knowledge
+
+Before working an item, call `knowledge context` with its identifier (KEY-12) as workitem_identifier.
+"""
+
 
 def server_instructions() -> str:
-    """The instructions, with the skills line only when this server serves skills."""
+    """The instructions, with the knowledge and skills lines only when this server serves those tools."""
     from plane_mcp.skills import INSTRUCTIONS, skills_dir
+    from plane_mcp.tools import disabled_from_env
 
-    return SERVER_INSTRUCTIONS + INSTRUCTIONS if skills_dir() is not None else SERVER_INSTRUCTIONS
+    knowledge = "" if "knowledge" in disabled_from_env() else KNOWLEDGE_INSTRUCTIONS
+    return SERVER_INSTRUCTIONS + knowledge + (INSTRUCTIONS if skills_dir() is not None else "")

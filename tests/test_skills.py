@@ -10,7 +10,7 @@ import shutil
 import pytest
 from fastmcp import Client
 
-from plane_mcp.instructions import SERVER_INSTRUCTIONS
+from plane_mcp.instructions import KNOWLEDGE_INSTRUCTIONS, SERVER_INSTRUCTIONS
 from plane_mcp.middleware import ReadOnly
 from plane_mcp.server import get_stdio_mcp
 from plane_mcp.skills import INSTRUCTIONS
@@ -65,14 +65,14 @@ def test_unset_env_serves_no_skills_and_leaves_the_listing_unchanged(root, monke
     monkeypatch.delenv("PLANE_MCP_SKILLS_DIR")
     mcp = get_stdio_mcp()
 
-    assert mcp.instructions == SERVER_INSTRUCTIONS
+    assert mcp.instructions == SERVER_INSTRUCTIONS + KNOWLEDGE_INSTRUCTIONS
     assert _listing(mcp) == [t for t in with_skills if '"name": "skill"' not in t]
     assert _run(_session(mcp, lambda c: c.list_resources())) == []
     assert _run(_session(mcp, lambda c: c.list_resource_templates())) == []
 
 
 def test_set_env_adds_the_instructions_line(root):
-    assert get_stdio_mcp().instructions == SERVER_INSTRUCTIONS + INSTRUCTIONS
+    assert get_stdio_mcp().instructions == SERVER_INSTRUCTIONS + KNOWLEDGE_INSTRUCTIONS + INSTRUCTIONS
 
 
 def test_resources_list_each_skill_and_read_from_the_current_set(root):

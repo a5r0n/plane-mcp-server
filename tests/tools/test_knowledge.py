@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 from fastmcp import Client, FastMCP
@@ -21,11 +22,16 @@ READS = {
     "history": {},
     "cited_by": {"address": "charter#R1"},
     "levels": {},
+    "context": {"workitem_identifier": "KEY-12"},
 }
+LOCAL = {"route": "local-marks", "body": {"comment": "c-1"}}
+SOURCE = {"route": "foldback-marks", "body": {"source": "feature:KEY/login#F1"}}
 WRITES = {
     "propose": {key: value for key, value in PROPOSAL.items() if key != "action"},
     "decide": {"revision_id": "rev-1", "decision": "accept"},
     "confirm": {"address": "charter#R1"},
+    "mark": {"workitem_identifier": "KEY-12", "mark": SOURCE},
+    "unmark": {"workitem_identifier": "KEY-12", "mark": SOURCE},
 }
 
 
@@ -34,7 +40,12 @@ def _call(registered, **arguments):
 
 
 def _read_only(**arguments) -> str:
-    server = server_module._configured(FastMCP("read-only"), read_only=True)
+    return _served(read_only=True, **arguments)
+
+
+def _served(*, read_only: bool = False, **arguments) -> str:
+    """A call through the whole server: coercion, the argument checks and schema validation."""
+    server = server_module._configured(FastMCP("served"), read_only=read_only)
 
     async def run():
         async with Client(server) as client:
@@ -81,6 +92,12 @@ def _read_only(**arguments) -> str:
             {"action": "cited_by", "address": "charter", "cursor": "50:1:0", "per_page": 50},
             "cited-by",
             {"address": "charter", "cursor": "50:1:0", "per_page": 50},
+        ),
+        ({"action": "context", "workitem_identifier": "KEY-12"}, "context", {"item": "KEY-12"}),
+        (
+            {"action": "context", "address": "repo:api/profile", "project_key": "KEY"},
+            "context",
+            {"address": "repo:api/profile", "project": "KEY"},
         ),
     ],
 )
@@ -151,6 +168,92 @@ def test_confirm_posts_the_address(registered, spy):
     assert call.kwargs["data"] == {"address": "charter#R1"}
 
 
+@pytest.mark.parametrize("arguments", [{}, {"workitem_identifier": "KEY-12", "address": "repo:api/profile"}])
+def test_context_takes_one_start(registered, spy, arguments):
+    assert _call(registered, action="context", **arguments).startswith("Error: context takes one of")
+    assert spy.recorder.calls == []
+
+
+# The marks Plane's foldback rows carry. It refuses a body with any key it doesn't know.
+FOLDBACK_BODIES = {
+    "source": SOURCE["body"],
+    "feature": {"feature": "feature:KEY/login"},
+    "note": {"note": "a-1", "step": "s-1"},
+    "purged": {"purged": "c-2"},
+}
+
+
+@pytest.mark.parametrize("body", FOLDBACK_BODIES.values(), ids=FOLDBACK_BODIES)
+@pytest.mark.parametrize(("action", "extra"), [("mark", {}), ("unmark", {"done": False})])
+def test_a_foldback_mark_names_the_item(registered, spy, action, extra, body):
+    mark = {"route": "foldback-marks", "body": body}
+    _call(registered, action=action, workitem_identifier="KEY-12", mark=mark)
+
+    call = spy.recorder.only()
+    assert (call.method, call.kwargs["endpoint"]) == ("work_items._post", f"{ROOT}/foldback-marks")
+    assert call.kwargs["data"] == {**body, "item": "KEY-12", **extra}
+
+
+@pytest.mark.parametrize("body", [LOCAL["body"], {"step": "s-1"}], ids=["comment", "step"])
+@pytest.mark.parametrize(("action", "extra"), [("mark", {}), ("unmark", {"local": False})])
+def test_a_local_mark_sends_only_the_comment_or_step(registered, spy, action, extra, body):
+    _call(registered, action=action, workitem_identifier="KEY-12", mark={"route": "local-marks", "body": body})
+
+    call = spy.recorder.only()
+    assert (call.method, call.kwargs["endpoint"]) == ("work_items._post", f"{ROOT}/local-marks")
+    assert call.kwargs["data"] == {**body, **extra}
+
+
+@pytest.mark.parametrize("encode", [dict, json.dumps], ids=["object", "json-text"])
+@pytest.mark.parametrize("action", ["mark", "unmark"])
+@pytest.mark.parametrize(
+    "mark",
+    [LOCAL, *({"route": "foldback-marks", "body": body} for body in FOLDBACK_BODIES.values())],
+    ids=["comment", *FOLDBACK_BODIES],
+)
+def test_a_rows_mark_gets_through_the_whole_server(spy, mark, action, encode):
+    """The other mark tests call the function itself, past the server's coercion and validation."""
+    _served(action=action, workitem_identifier="KEY-12", mark=encode(mark))
+
+    call = spy.recorder.only()
+    local = mark["route"] == "local-marks"
+    undone = {} if action == "mark" else {"local": False} if local else {"done": False}
+    assert call.kwargs["endpoint"] == f"{ROOT}/{mark['route']}"
+    assert call.kwargs["data"] == {**mark["body"], **({} if local else {"item": "KEY-12"}), **undone}
+
+
+def test_a_mark_sends_the_url_that_dealt_with_it(registered, spy):
+    url = "https://github.com/acme/docs/pull/7"
+    _call(registered, action="mark", workitem_identifier="KEY-12", mark=SOURCE, url=url)
+
+    assert spy.recorder.only().kwargs["data"] == {**SOURCE["body"], "item": "KEY-12", "url": url}
+
+
+def test_mark_returns_planes_answer_and_unmark_says_what_it_took_back(registered, spy):
+    answer = {"item": "KEY-12", "source": "feature:KEY/login#F1", "url": ""}
+    spy.returns["work_items._post"] = answer
+
+    assert _call(registered, action="mark", **WRITES["mark"]) == answer
+    assert _call(registered, action="unmark", **WRITES["unmark"]) == {"unmarked": SOURCE}
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"mark": {"route": "confirm", "body": {"address": "charter#R1"}}},
+        {"mark": {"route": "../../projects", "body": {"name": "x"}}},
+        {"mark": {"route": ["local-marks"], "body": {"comment": "c-1"}}},
+        {"mark": {"comment": "c-1"}},
+        {"mark": {"route": "local-marks", "body": "c-1"}},
+        {"mark": LOCAL, "url": "https://github.com/acme/docs/pull/7"},
+    ],
+    ids=["other-route", "path", "list-route", "bare-body", "text-body", "url-on-local"],
+)
+def test_a_mark_plane_would_not_take_is_refused_here(registered, spy, arguments):
+    assert _call(registered, action="mark", workitem_identifier="KEY-12", **arguments).startswith("Error:")
+    assert spy.recorder.calls == []
+
+
 @pytest.mark.parametrize(
     ("method", "arguments", "status", "reason"),
     [
@@ -203,4 +306,10 @@ def test_the_read_only_server_serves_the_reads(spy, action):
 @pytest.mark.parametrize("action", WRITES)
 def test_the_read_only_server_refuses_the_writes(spy, action):
     assert "read-only" in _read_only(action=action, **WRITES[action])
+    assert spy.recorder.calls == []
+
+
+@pytest.mark.parametrize("action", ["mark", "unmark"])
+def test_the_read_only_server_refuses_a_local_mark(spy, action):
+    assert "read-only" in _read_only(action=action, workitem_identifier="KEY-12", mark=LOCAL)
     assert spy.recorder.calls == []

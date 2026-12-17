@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from plane.errors.errors import HttpError
-from plane.models.work_items import WorkItem, WorkItemSearch
+from plane.models.work_items import PaginatedWorkItemResponse, WorkItem, WorkItemDetail, WorkItemSearch
 
 from plane_mcp.toolkit import weburl
 
@@ -161,6 +161,34 @@ def test_sparse_fields_without_web_url_are_sent_as_asked(registered, spy):
     result = registered["workitem"].fn(action="retrieve", project_id=PROJECT, workitem_id="w", fields="id,name")
     assert result == {"id": "w", "name": "x"}
     assert _sent_fields(spy, "work_items.retrieve") == {"id", "name"}
+
+
+@pytest.mark.parametrize(
+    ("args", "method"),
+    [
+        ({"action": "retrieve", "project_id": PROJECT, "workitem_id": "w"}, "work_items.retrieve"),
+        ({"action": "retrieve_by_identifier", "workitem_identifier": "ENG-7"}, "work_items.retrieve_by_identifier"),
+        ({"action": "list", "project_id": PROJECT}, "work_items.list"),
+    ],
+)
+def test_the_knowledge_fields_are_sent_and_kept(registered, spy, args, method):
+    """No SDK model declares them, so this rests on the models keeping a field they don't know."""
+    knowledge = {
+        "spec": {"address": "ENG-7/spec", "entries": [{"key": "M1"}]},
+        "readiness": {"ok": False, "reasons": [{"code": "no_goal"}], "warnings": []},
+        "foldback": {"empty": False, "answers": [{"mark": {"route": "local-marks", "body": {"comment": "c-1"}}}]},
+    }
+    item = {"id": "w", **knowledge}
+    if method == "work_items.list":
+        page = {**vars(_page()), "results": [item], "total_pages": 1, "total_results": 1}
+        spy.returns[method] = PaginatedWorkItemResponse.model_validate(page)
+    else:
+        spy.returns[method] = WorkItemDetail.model_validate(item)
+
+    result = registered["workitem"].fn(**args, fields="id,spec,readiness,foldback")
+
+    assert (result["results"][0] if method == "work_items.list" else result) == item
+    assert _sent_fields(spy, method) == {"id", *knowledge}
 
 
 def test_failed_lookup_omits_web_url_and_still_answers(registered, spy):
