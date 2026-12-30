@@ -6,6 +6,11 @@ import httpx
 from fastmcp.server.auth import TokenVerifier
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.utilities.logging import get_logger
+from starlette.authentication import AuthenticationError
+from starlette.middleware import Middleware
+from starlette.middleware.authentication import AuthenticationMiddleware
+from starlette.requests import HTTPConnection
+from starlette.responses import JSONResponse, Response
 
 from plane_mcp.client import scope_extra_headers_hook
 
@@ -15,12 +20,30 @@ DEFAULT_PLANE_BASE_URL = "https://api.plane.so"
 VALID_KEY_TTL_SECONDS = 60  # a revoked key keeps working this long, at most
 
 
+class PlaneUnavailable(AuthenticationError):
+    """Plane couldn't say whether the key is valid."""
+
+
+def _on_auth_error(conn: HTTPConnection, exc: AuthenticationError) -> Response:
+    if isinstance(exc, PlaneUnavailable):
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    return AuthenticationMiddleware.default_on_error(conn, exc)
+
+
 class PlaneHeaderAuthProvider(TokenVerifier):
     def __init__(self, required_scopes: list[str] | None = None, timeout_seconds: int = 10):
         super().__init__(required_scopes=required_scopes)
         self.timeout_seconds = timeout_seconds
         # sha256(base_url, key) -> monotonic expiry. Only successes are kept.
         self._valid_until: dict[str, float] = {}
+
+    def get_middleware(self) -> list[Middleware]:
+        """Answer 503 when Plane can't check a key: on a 401, a client may drop the server for good."""
+        middleware = super().get_middleware()
+        for entry in middleware:
+            if entry.cls is AuthenticationMiddleware:
+                entry.kwargs["on_error"] = _on_auth_error
+        return middleware
 
     async def _validate_api_key(self, token: str) -> bool:
         """Validate the API key against the Plane API, reusing a recent success."""
@@ -38,7 +61,10 @@ class PlaneHeaderAuthProvider(TokenVerifier):
         return False
 
     async def _check_api_key(self, base_url: str, token: str) -> bool:
-        """One round trip to Plane: does this key authenticate?"""
+        """One round trip to Plane: does this key authenticate?
+
+        Only a 401 or 403 means no. Any other failure raises PlaneUnavailable.
+        """
         user_url = f"{base_url}/api/v1/users/me/"
 
         try:
@@ -52,13 +78,15 @@ class PlaneHeaderAuthProvider(TokenVerifier):
                         "Content-Type": "application/json",
                     },
                 )
-                if response.status_code != 200:
-                    logger.warning("API key validation failed: %s", response.status_code)
-                    return False
-                return True
         except httpx.RequestError as e:
             logger.warning("API key validation request failed: %s", e)
+            raise PlaneUnavailable("Plane is unavailable") from e
+        if response.status_code == 200:
+            return True
+        logger.warning("API key validation failed: %s", response.status_code)
+        if response.status_code in (401, 403):
             return False
+        raise PlaneUnavailable("Plane is unavailable")
 
     async def verify_token(self, token: str) -> AccessToken | None:
         try:

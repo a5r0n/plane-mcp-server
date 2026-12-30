@@ -114,6 +114,9 @@ resolve is refused. `MCP_PATH_PREFIX` moves all three paths.
 
 A key that validates against Plane is trusted for 60 seconds without asking again,
 so a revoked key keeps working for up to a minute. A rejected key is never cached.
+Only a 401 or 403 from Plane rejects a key. If Plane can't be reached or answers
+anything else, the server answers 503, `Plane is unavailable`, and the next call
+checks the key again.
 
 ### SSE — deprecated
 
