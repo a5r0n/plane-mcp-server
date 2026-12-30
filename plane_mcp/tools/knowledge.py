@@ -63,13 +63,17 @@ FOOTER = (
     "plan: {comment, quote} or {entry}. challenge: {rule, why, alternative, improves}.\n"
     "The answer's status is applied, or proposed with waits_on review or owner; level is why. "
     "history's status: proposed, applied or rejected.\n"
-    "context: project_key (KEY) goes with a repo serving several projects.\n"
+    "context: project_key (KEY) goes with a repo serving several projects. A long text comes as its first line with "
+    "cut: true; read its address for all of it.\n"
     "mark: a row's mark {route, body}, as `workitem retrieve` with fields=foldback gives it; keep it to unmark. "
     "A step's current note as local: {route: local-marks, body: {step: id}}. "
     "url: what dealt with a source, or a feature's docs PR."
 )
 
 LEGACY: dict[str, str] = {}
+
+# Claude Code saves an answer over 50,000 characters to a file unless the tool raises its own limit.
+MAX_RESULT_CHARS = 100_000
 
 _NO_ROUTE = (
     "Error: Plane answered 404: this Plane has no knowledge (stock Community Edition), or revision_id is not a UUID."
@@ -107,6 +111,7 @@ def register(mcp: FastMCP) -> None:
             "Knowledge: docs of rules, decisions and facts, each entry with an address.", ACTIONS, FOOTER
         ),
         annotations=build_annotations(TITLE, ACTIONS),
+        meta={"anthropic/maxResultSizeChars": MAX_RESULT_CHARS},
     )
     def knowledge(
         action: Literal[
