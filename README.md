@@ -225,7 +225,11 @@ item's revisions, `cited_by` the comments and step notes that name an address, a
 `context` gives what applies to a work item, or to a feature's, repo's or project's
 `address`; `project_key` goes with a repo that serves several projects. Unless
 `PLANE_MCP_DISABLED_TOOLS` names `knowledge`, the server's instructions tell an agent to
-call it before working an item.
+call it before working an item. A long text in it may come as its first line with `cut: true`;
+`read` on its address gives all of it.
+
+Claude Code saves a tool's answer over 50,000 characters to a file. `knowledge` raises that to
+100,000 for itself, so a longer `context` still reaches the agent whole.
 
 `workitem` reads take `spec`, `readiness` and `foldback` in `fields` there too. `foldback`
 lists what an item learned that no doc records yet, and most of its rows carry a `mark`.

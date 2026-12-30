@@ -313,3 +313,26 @@ def test_the_read_only_server_refuses_the_writes(spy, action):
 def test_the_read_only_server_refuses_a_local_mark(spy, action):
     assert "read-only" in _read_only(action=action, workitem_identifier="KEY-12", mark=LOCAL)
     assert spy.recorder.calls == []
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_only_this_tool_raises_the_clients_result_limit(read_only):
+    """Claude Code saves a longer answer to a file unless the tool's own `_meta` allows it."""
+    server = server_module._configured(FastMCP("served"), read_only=read_only)
+
+    async def run():
+        async with Client(server) as client:
+            return await client.list_tools()
+
+    tools = asyncio.new_event_loop().run_until_complete(run())
+    wire = [tool.model_dump(mode="json", by_alias=True) for tool in tools]
+    key = "anthropic/maxResultSizeChars"
+
+    assert {tool["name"]: tool["_meta"][key] for tool in wire if key in (tool["_meta"] or {})} == {"knowledge": 100_000}
+
+
+def test_the_description_says_how_to_open_a_cut_text(registered):
+    (line,) = [line for line in registered["knowledge"].description.splitlines() if "cut: true" in line]
+
+    assert line.startswith("context:")
+    assert "read its address" in line
