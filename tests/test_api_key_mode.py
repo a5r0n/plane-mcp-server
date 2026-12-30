@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+import httpx
 import pytest
 from starlette.testclient import TestClient
 
@@ -98,3 +99,68 @@ def test_the_raw_key_is_not_stored(checks):
     provider = PlaneHeaderAuthProvider()
     _validate(provider, "secret-key")
     assert all("secret-key" not in k for k in provider._valid_until)
+
+
+# --- Plane down is not a wrong key ---------------------------------------------
+
+ENDPOINTS = ["/http/api-key/mcp", "/http/api-key/read-only/mcp"]
+
+
+@pytest.fixture
+def plane(monkeypatch):
+    """What Plane does with a key check: a status to answer with, or an exception to raise."""
+    monkeypatch.setenv("PLANE_BASE_URL", "http://plane.test")
+    monkeypatch.delenv("PLANE_INTERNAL_BASE_URL", raising=False)
+    answer = {"is": 200}
+
+    async def handle(self, request):
+        if isinstance(answer["is"], Exception):
+            raise answer["is"]
+        return httpx.Response(answer["is"], json={}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    return answer
+
+
+def _list_tools(client, path, key="k"):
+    return client.post(
+        path,
+        json={"jsonrpc": "2.0", "method": "tools/list", "id": 1},
+        headers={
+            "Authorization": f"Bearer {key}",
+            "x-workspace-slug": "acme",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+
+
+@pytest.mark.parametrize("path", ENDPOINTS)
+def test_a_session_outlives_a_plane_restart(client, plane, path):
+    plane["is"] = httpx.ConnectError("connection refused")
+    assert _list_tools(client, path, "restart").status_code == 503
+
+    plane["is"] = 200
+    response = _list_tools(client, path, "restart")
+    assert response.status_code == 200
+    assert '"tools"' in response.text
+
+
+@pytest.mark.parametrize("path", ENDPOINTS)
+@pytest.mark.parametrize(
+    "failure",
+    [500, 502, 503, 429, 404, 302, httpx.ConnectError("refused"), httpx.ReadTimeout("slow")],
+    ids=str,
+)
+def test_a_check_plane_cannot_answer_is_unavailable(client, plane, path, failure):
+    plane["is"] = failure
+    response = _list_tools(client, path)
+    assert response.status_code == 503
+    assert response.json() == {"error": "Plane is unavailable"}
+    assert "www-authenticate" not in response.headers
+
+
+@pytest.mark.parametrize("path", ENDPOINTS)
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_key_plane_rejects_is_refused(client, plane, path, status):
+    plane["is"] = status
+    assert _list_tools(client, path).status_code == 401

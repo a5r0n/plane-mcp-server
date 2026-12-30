@@ -81,7 +81,7 @@ Every call to a Plane origin also carries the MCP request's own `X-Client-Sessio
 ### Authentication (`auth/`)
 
 - `PlaneOAuthProvider` — Full OAuth flow with token verification against the Plane API.
-- `PlaneHeaderAuthProvider` — Simple header-based auth using `x-api-key` and `x-workspace-slug` headers. A key Plane accepts is cached for 60s (keyed by a hash, never the raw key); a rejection is not cached.
+- `PlaneHeaderAuthProvider` — Simple header-based auth using `x-api-key` and `x-workspace-slug` headers. A key Plane accepts is cached for 60s (keyed by a hash, never the raw key); a rejection is not cached. Only a 401 or 403 from Plane rejects a key; any other failure answers 503, because a client may drop the server for good on a 401.
 
 ### Tools (`tools/`)
 
